@@ -1,0 +1,52 @@
+# =====================================================
+# Multi-stage Dockerfile for Railway deployment
+# Build context MUST be this directory (backend/).
+# On Railway: Settings -> Root Directory = backend
+# =====================================================
+
+# -- Build Stage ---------------------------------------
+FROM eclipse-temurin:17-jdk-alpine AS builder
+
+WORKDIR /app
+
+# Maven wrapper + POM first (dependency layer cached)
+COPY .mvn/ .mvn/
+COPY mvnw pom.xml ./
+
+# mvnw may lose its executable bit from Windows/Git - force it
+RUN chmod +x mvnw
+
+# Copy source code
+COPY src ./src
+
+# Build the fat JAR (skip tests for faster deploys)
+RUN ./mvnw clean package -DskipTests -B
+
+# -- Runtime Stage --------------------------------------
+FROM eclipse-temurin:17-jre-alpine
+
+WORKDIR /app
+
+# Copy ONLY the built JAR out of the build stage.
+# This is the file Railway runs. There is NO target/ folder
+# in this runtime image - never point a start command at
+# target/backend-0.0.1-SNAPSHOT.jar, it does not exist here.
+COPY --from=builder /app/target/backend-0.0.1-SNAPSHOT.jar app.jar
+
+# Non-root user
+RUN addgroup -g 1000 appuser && \
+    adduser -D -u 1000 -G appuser appuser && \
+    chown appuser:appuser /app/app.jar
+
+USER appuser
+
+# Informational only. Railway injects $PORT at runtime and
+# application-prod.properties binds server.port=${PORT:8080}.
+EXPOSE 8080
+
+# Container-aware heap: use 75% of the memory Railway gives
+# the container instead of a hard-coded -Xmx that can OOM.
+# sh -c is required so $JAVA_OPTS is expanded.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar --spring.profiles.active=prod"]

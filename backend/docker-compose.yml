@@ -15,7 +15,7 @@ services:
   backend:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.local
     container_name: deanaharlande-backend
     image: deanaharlande-backend:latest
     ports:

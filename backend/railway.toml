@@ -1,0 +1,33 @@
+# Railway config-as-code (NO Docker).
+# Values here OVERRIDE the Railway dashboard settings for every
+# deployment (Railway docs: "Configuration defined in code will
+# always override values from the dashboard").
+#
+# This file is read when the service Root Directory is "backend".
+# That setting is essential: Railpack only detects a Java/Maven
+# project when pom.xml is in the ROOT of the directory being
+# built, and this app lives in backend/, not the repo root.
+#
+# The buildCommand/startCommand pair below must always be used
+# together:
+#  - buildCommand creates target/backend-0.0.1-SNAPSHOT.jar
+#    (artifactId + version from pom.xml) during the build.
+#  - startCommand runs that jar at runtime.
+# A start command alone always fails with
+# "Error: Unable to access jarfile target/backend-0.0.1-SNAPSHOT.jar"
+# because target/ is gitignored - the jar exists only if the
+# build command just ran on Railway.
+#
+# There must be NO file named exactly "Dockerfile" in this
+# directory, or Railway will use the Docker builder instead of
+# Railpack. The old Dockerfile was renamed to Dockerfile.local
+# (still usable via docker-compose, ignored by Railway).
+
+[build]
+builder = "RAILPACK"
+buildCommand = "./mvnw clean package -DskipTests -B"
+
+[deploy]
+startCommand = "java -jar target/backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod"
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10
