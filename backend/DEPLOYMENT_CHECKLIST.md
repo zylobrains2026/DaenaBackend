@@ -44,7 +44,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ### 2. Secure Database Credentials
 **Current Issue:** Hardcoded database password in `application.properties`
 ```properties
-❌ spring.datasource.password=Yugesh@123#
+❌ spring.datasource.password=${DATABASE_PASSWORD}
 ```
 
 **Action:** Use environment variable `${DATABASE_PASSWORD}` in production
@@ -52,7 +52,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ### 3. Update Stripe Keys to Production
 **Current Issue:** Test keys in `application.properties`
 ```properties
-❌ stripe.api.secret-key=sk_test_51UgHQ5...
+❌ stripe.api.secret-key=${STRIPE_SECRET_KEY}
 ```
 
 **Action:** Get production keys from Stripe Dashboard
