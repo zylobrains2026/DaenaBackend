@@ -1,0 +1,75 @@
+version: '3.8'
+
+# =====================================================
+# Docker Compose — Local dev & production reference
+# =====================================================
+# Local usage:
+#   1. Copy .env.production.example → .env
+#   2. Fill in real values in .env
+#   3. docker-compose up -d
+#
+# AWS ECS deployment uses ecs-task-definition.json directly.
+# =====================================================
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: deanaharlande-backend
+    image: deanaharlande-backend:latest
+    ports:
+      - "${PORT:-8080}:8080"
+
+    # ── All environment variables ─────────────────────────────────
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+
+      # Database
+      DATABASE_URL:        ${DATABASE_URL}
+      DATABASE_USERNAME:   ${DATABASE_USERNAME}
+      DATABASE_PASSWORD:   ${DATABASE_PASSWORD}
+
+      # JWT
+      JWT_SECRET:          ${JWT_SECRET}
+      JWT_EXPIRATION:      ${JWT_EXPIRATION:-86400000}
+
+      # Admin seed
+      ADMIN_EMAIL:         ${ADMIN_EMAIL}
+      ADMIN_PASSWORD:      ${ADMIN_PASSWORD}
+      ADMIN_FIRST_NAME:    ${ADMIN_FIRST_NAME:-Daena}
+      ADMIN_LAST_NAME:     ${ADMIN_LAST_NAME:-Admin}
+
+      # Stripe
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY}
+      STRIPE_SECRET_KEY:      ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET:  ${STRIPE_WEBHOOK_SECRET}
+
+      # AWS S3 (for file uploads)
+      APP_STORAGE_TYPE:        ${APP_STORAGE_TYPE:-s3}
+      S3_BUCKET_NAME:          ${S3_BUCKET_NAME}
+      S3_REGION:               ${S3_REGION:-ap-south-1}
+      AWS_ACCESS_KEY_ID:       ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY:   ${AWS_SECRET_ACCESS_KEY}
+
+      # Email
+      MAIL_HOST:     ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT:     ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      MAIL_FROM:     ${MAIL_FROM:-Deana Harlandé <noreply@deanaharlande.com>}
+
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/api/auth/test"]
+      interval: 30s
+      timeout:  5s
+      retries:  3
+      start_period: 60s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

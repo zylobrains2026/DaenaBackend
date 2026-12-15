@@ -1,0 +1,62 @@
+version: 0.2
+
+# =====================================================
+# AWS CodeBuild — Build, tag, push to ECR, deploy to ECS
+# =====================================================
+# Required CodeBuild environment variables (set in AWS console):
+#   AWS_ACCOUNT_ID   — your 12-digit AWS account ID
+#   AWS_DEFAULT_REGION — e.g. ap-south-1
+#   ECR_REPO_NAME    — e.g. deanaharlande-backend
+#   ECS_CLUSTER      — e.g. deanaharlande-cluster
+#   ECS_SERVICE      — e.g. deanaharlande-backend-service
+#   CONTAINER_NAME   — e.g. deanaharlande-backend
+# =====================================================
+
+env:
+  variables:
+    JAVA_HOME: "/usr/lib/jvm/java-17-amazon-corretto"
+
+phases:
+
+  install:
+    runtime-versions:
+      java: corretto17
+    commands:
+      - echo "Installing dependencies..."
+
+  pre_build:
+    commands:
+      - echo "Logging in to Amazon ECR..."
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - IMAGE_URI=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$ECR_REPO_NAME
+      - IMAGE_TAG=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION | cut -c1-7)
+      - echo "Image URI = $IMAGE_URI:$IMAGE_TAG"
+
+  build:
+    commands:
+      - echo "Building Docker image..."
+      - docker build -t $IMAGE_URI:$IMAGE_TAG -t $IMAGE_URI:latest .
+      - echo "Docker build complete"
+
+  post_build:
+    commands:
+      - echo "Pushing image to ECR..."
+      - docker push $IMAGE_URI:$IMAGE_TAG
+      - docker push $IMAGE_URI:latest
+      - echo "Updating ECS service..."
+      - aws ecs update-service
+          --cluster $ECS_CLUSTER
+          --service $ECS_SERVICE
+          --force-new-deployment
+          --region $AWS_DEFAULT_REGION
+      - echo "Writing imagedefinitions.json for ECS deployment..."
+      - printf '[{"name":"%s","imageUri":"%s"}]' $CONTAINER_NAME $IMAGE_URI:$IMAGE_TAG > imagedefinitions.json
+      - cat imagedefinitions.json
+
+artifacts:
+  files:
+    - imagedefinitions.json
+
+cache:
+  paths:
+    - '/root/.m2/**/*'

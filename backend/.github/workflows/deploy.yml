@@ -1,0 +1,121 @@
+name: Build & Deploy to AWS ECS
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Build JAR
+        run: ./mvnw clean package -DskipTests
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id:     ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region:            ${{ secrets.AWS_REGION }}
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build & push image
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ secrets.ECR_REPO_NAME }}
+        run: |
+          docker build -t $IMAGE:${{ github.sha }} -t $IMAGE:latest .
+          docker push $IMAGE:${{ github.sha }}
+          docker push $IMAGE:latest
+
+      - name: Update ECS task definition with env vars
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ secrets.ECR_REPO_NAME }}:${{ github.sha }}
+        run: |
+          # Write the task definition with all environment variables injected
+          cat > task-def.json << EOF
+          {
+            "family": "deanaharlande-backend",
+            "networkMode": "awsvpc",
+            "requiresCompatibilities": ["FARGATE"],
+            "cpu": "512",
+            "memory": "1024",
+            "executionRoleArn": "arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/ecsTaskExecutionRole",
+            "containerDefinitions": [{
+              "name": "deanaharlande-backend",
+              "image": "$IMAGE",
+              "essential": true,
+              "portMappings": [{ "containerPort": 8080 }],
+              "environment": [
+                { "name": "SPRING_PROFILES_ACTIVE",  "value": "prod" },
+                { "name": "DATABASE_URL",             "value": "${{ secrets.DATABASE_URL }}" },
+                { "name": "DATABASE_USERNAME",        "value": "${{ secrets.DATABASE_USERNAME }}" },
+                { "name": "DATABASE_PASSWORD",        "value": "${{ secrets.DATABASE_PASSWORD }}" },
+                { "name": "JWT_SECRET",               "value": "${{ secrets.JWT_SECRET }}" },
+                { "name": "ADMIN_EMAIL",              "value": "${{ secrets.ADMIN_EMAIL }}" },
+                { "name": "ADMIN_PASSWORD",           "value": "${{ secrets.ADMIN_PASSWORD }}" },
+                { "name": "ADMIN_FIRST_NAME",         "value": "Daena" },
+                { "name": "ADMIN_LAST_NAME",          "value": "Admin" },
+                { "name": "STRIPE_PUBLISHABLE_KEY",   "value": "${{ secrets.STRIPE_PUBLISHABLE_KEY }}" },
+                { "name": "STRIPE_SECRET_KEY",        "value": "${{ secrets.STRIPE_SECRET_KEY }}" },
+                { "name": "STRIPE_WEBHOOK_SECRET",    "value": "${{ secrets.STRIPE_WEBHOOK_SECRET }}" },
+                { "name": "S3_BUCKET_NAME",           "value": "${{ secrets.S3_BUCKET_NAME }}" },
+                { "name": "S3_REGION",                "value": "${{ secrets.AWS_REGION }}" },
+                { "name": "APP_STORAGE_TYPE",         "value": "s3" },
+                { "name": "MAIL_USERNAME",            "value": "${{ secrets.MAIL_USERNAME }}" },
+                { "name": "MAIL_PASSWORD",            "value": "${{ secrets.MAIL_PASSWORD }}" },
+                { "name": "MAIL_FROM",                "value": "Daena Harlandé <${{ secrets.MAIL_USERNAME }}>" }
+              ],
+              "logConfiguration": {
+                "logDriver": "awslogs",
+                "options": {
+                  "awslogs-group":         "/ecs/deanaharlande-backend",
+                  "awslogs-region":        "${{ secrets.AWS_REGION }}",
+                  "awslogs-stream-prefix": "ecs",
+                  "awslogs-create-group":  "true"
+                }
+              },
+              "healthCheck": {
+                "command": ["CMD-SHELL", "wget -q --spider http://localhost:8080/api/auth/test || exit 1"],
+                "interval": 30,
+                "timeout": 5,
+                "retries": 3,
+                "startPeriod": 60
+              }
+            }]
+          }
+          EOF
+
+      - name: Register task definition
+        id: task-def
+        run: |
+          TASK_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://task-def.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+          echo "task_arn=$TASK_ARN" >> $GITHUB_OUTPUT
+
+      - name: Deploy to ECS
+        run: |
+          aws ecs update-service \
+            --cluster ${{ secrets.ECS_CLUSTER }} \
+            --service ${{ secrets.ECS_SERVICE }} \
+            --task-definition ${{ steps.task-def.outputs.task_arn }} \
+            --force-new-deployment
+
+      - name: Wait for deployment
+        run: |
+          aws ecs wait services-stable \
+            --cluster ${{ secrets.ECS_CLUSTER }} \
+            --services ${{ secrets.ECS_SERVICE }}
+          echo "✅ Deployed successfully"
