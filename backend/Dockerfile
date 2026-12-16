@@ -47,6 +47,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
 
 # JVM memory settings
 ENV JAVA_OPTS="-Xms512m -Xmx2048m -XX:+UseG1GC"
+ENV SPRING_PROFILES_ACTIVE=prod
 
 # Run application with production profile
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar --spring.profiles.active=prod"]

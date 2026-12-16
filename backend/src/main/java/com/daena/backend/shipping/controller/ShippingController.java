@@ -12,7 +12,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/shipping")
-@CrossOrigin(origins = "http://localhost:3000")
+
 public class ShippingController {
 
     private final ShippingService shippingService;

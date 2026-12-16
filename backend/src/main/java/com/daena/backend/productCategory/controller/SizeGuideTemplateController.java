@@ -24,7 +24,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/admin/size-guide-templates")
-@CrossOrigin(origins = "http://localhost:3000")
+
 @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 public class SizeGuideTemplateController {
 

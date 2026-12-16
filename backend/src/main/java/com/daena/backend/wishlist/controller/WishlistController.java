@@ -15,7 +15,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/wishlist")
-@CrossOrigin(origins = "http://localhost:3000")
+
 public class WishlistController {
 
     private final WishlistService wishlistService;

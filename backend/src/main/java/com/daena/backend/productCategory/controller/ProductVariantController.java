@@ -14,7 +14,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/product-variants")
-@CrossOrigin(origins = "http://localhost:3000")
+
 public class ProductVariantController {
 
     private final ProductVariantService variantService;
