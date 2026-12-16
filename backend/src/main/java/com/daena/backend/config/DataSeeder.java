@@ -59,6 +59,10 @@ public class DataSeeder implements CommandLineRunner {
     //   Prod  → environment variables ADMIN_EMAIL / ADMIN_PASSWORD
 
     private void seedAdminUser() {
+        if (adminPassword == null || adminPassword.isBlank()) {
+            System.out.println("Skipping admin seed: ADMIN_PASSWORD is not set");
+            return;
+        }
         try {
             if (userRepository.existsByEmail(adminEmail)) {
                 System.out.println("✅ Admin already exists: " + adminEmail);

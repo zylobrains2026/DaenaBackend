@@ -47,14 +47,14 @@
 # ❌ DANGEROUS - Remove before production
 spring.datasource.url=jdbc:postgresql://db.sapfspjpiemuxnkqrkno.supabase.co:5432/postgres
 spring.datasource.username=postgres
-spring.datasource.password=Yugesh@123#
+spring.datasource.password=${DATABASE_PASSWORD}
 
 jwt.secret=your-super-secret-jwt-key-change-this-in-production-must-be-at-least-256-bits-long
 
-stripe.api.secret-key=sk_test_51UgHQ5JmsPy799EcVp1jpYCsRpXFJlItlanWNtHYWuUeCBH9ieLQWL6hW2DguJVmJqk82YBU9034lKLiPVWjdKg400lg3lwAMO
+stripe.api.secret-key=${STRIPE_SECRET_KEY}
 
 spring.mail.username=bastolayugesh2@gmail.com
-spring.mail.password=cgtgnenkkmfzpiix
+spring.mail.password=${MAIL_PASSWORD}
 
 # ❌ DANGEROUS - Logs all SQL queries
 spring.jpa.show-sql=true
