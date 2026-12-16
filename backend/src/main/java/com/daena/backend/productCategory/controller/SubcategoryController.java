@@ -14,7 +14,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/subcategories")
-@CrossOrigin(origins = "http://localhost:3000")
+
 public class SubcategoryController {
 
     private final SubcategoryService subcategoryService;

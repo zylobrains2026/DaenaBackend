@@ -14,7 +14,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/product-images")
-@CrossOrigin(origins = "http://localhost:3000")
+
 public class ProductImageController {
 
     private final ProductImageService imageService;

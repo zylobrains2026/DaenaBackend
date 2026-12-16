@@ -22,7 +22,7 @@ import java.util.UUID;
  * GET    /api/products/{productId}/size-guide             → get if enabled
  */
 @RestController
-@CrossOrigin(origins = "http://localhost:3000")
+
 public class ProductSizeGuideController {
 
     private final ProductSizeGuideService sizeGuideService;
