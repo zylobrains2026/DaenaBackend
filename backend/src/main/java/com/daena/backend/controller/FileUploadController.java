@@ -20,7 +20,6 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/upload")
-@CrossOrigin(origins = {"http://localhost:3000", "https://deanaharlande.com"})
 public class FileUploadController {
 
     private final FileStorageService storageService;

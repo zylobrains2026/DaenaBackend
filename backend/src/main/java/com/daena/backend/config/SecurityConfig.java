@@ -31,8 +31,10 @@ public class SecurityConfig {
     @Autowired
     private JwtAuthenticationFilter jwtAuthenticationFilter;
 
+    // Comma-separated list of allowed origins - set via env var in production
+    // e.g. APP_CORS_ALLOWED_ORIGINS=https://your-frontend.up.railway.app,http://localhost:3000
     @Value("${app.cors.allowed-origins:http://localhost:3000,http://localhost:3001}")
-    private String allowedOrigins;
+    private String allowedOriginsRaw;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -44,17 +46,14 @@ public class SecurityConfig {
         return authConfig.getAuthenticationManager();
     }
 
-    // ── CORS: allow Next.js dev server ──────────────────────────────────────
-    // CORS: allow configured frontend origins (comma-separated).
-    // Set app.cors.allowed-origins / APP_CORS_ALLOWED_ORIGINS in production, e.g.
-    // https://your-frontend.up.railway.app,http://localhost:3000
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        List<String> origins = Arrays.stream(allowedOriginsRaw.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isBlank())
+            .collect(Collectors.toList());
+
         CorsConfiguration config = new CorsConfiguration();
-        List<String> origins = Arrays.stream(allowedOrigins.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .collect(Collectors.toList());
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         config.setAllowedHeaders(List.of("*"));
@@ -90,11 +89,11 @@ public class SecurityConfig {
                 .requestMatchers("/api/webhooks/stripe").permitAll()
                 // Public order tracking
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/orders/track").permitAll()
-                // GET /api/orders/{orderNumber} — open for token-based guest access (controller verifies token)
+                // GET /api/orders/{orderNumber} - open for token-based guest access (controller verifies token)
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/orders/**").permitAll()
-                // POST /api/orders/{orderNumber}/upload-receipt — guests use token param
+                // POST /api/orders/{orderNumber}/upload-receipt - guests use token param
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/orders/*/upload-receipt").permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/checkout/**").permitAll()                // Shipping quote — guests and logged-in users both need this
+                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/checkout/**").permitAll()                // Shipping quote - guests and logged-in users both need this
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/shipping/quote").permitAll()
                 // Public tier benefits
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/tiers/all").permitAll()
