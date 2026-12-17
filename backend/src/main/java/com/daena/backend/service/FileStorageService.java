@@ -40,7 +40,7 @@ public class FileStorageService {
     @Value("${cloudinary.api-key}")
     private String apiKey;
 
-    @Value("${cloudinary.api-secret}")
+    @Value("${cloudinary.api-token}")
     private String apiSecret;
 
     private static final long MAX_IMAGE_BYTES = 10L  * 1024 * 1024;   // 10 MB
