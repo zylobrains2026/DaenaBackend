@@ -1,223 +1,161 @@
 package com.daena.backend.service;
 
+import com.cloudinary.Cloudinary;
+import com.cloudinary.utils.ObjectUtils;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
-import jakarta.annotation.PostConstruct;
 import java.io.IOException;
+import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
- * Unified file storage service — uploads everything to AWS S3.
+ * Cloudinary file storage — handles images, videos and PDFs.
  *
- * Supported types:
- *   • Images  — product photos, hero posters, receipts
- *   • Videos  — hero background videos, campaign films
- *   • Docs    — PDFs, any other binary (future use)
+ * Folder structure in Cloudinary:
+ *   daena/products/   — product images
+ *   daena/hero/       — hero background videos
+ *   daena/receipts/   — payment receipts
+ *   daena/lookbook/   — campaign / lookbook images
+ *   daena/docs/       — PDF documents
+ *   daena/videos/     — general videos
  *
- * S3 key structure:
- *   {folder}/{uuid}.{ext}
- *   e.g.  products/abc123.jpg
- *         hero/desktop-video.mp4
- *         receipts/xyz789.png
- *
- * Public URL returned:
- *   https://{bucket}.s3.{region}.amazonaws.com/{folder}/{uuid}.{ext}
+ * Size limits:
+ *   Images → 10 MB
+ *   Videos → 500 MB
+ *   PDFs   → 20 MB
  */
 @Service
 public class FileStorageService {
 
     private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
 
-    // ── S3 config ─────────────────────────────────────────────────────────────
-    @Value("${app.storage.s3.bucket-name}")
-    private String bucketName;
+    @Value("${cloudinary.cloud-name}")
+    private String cloudName;
 
-    @Value("${app.storage.s3.region:ap-south-1}")
-    private String region;
+    @Value("${cloudinary.api-key}")
+    private String apiKey;
 
-    @Value("${app.storage.s3.access-key:#{null}}")
-    private String accessKey;
+    @Value("${cloudinary.api-token}")
+    private String apiSecret;
 
-    @Value("${app.storage.s3.secret-key:#{null}}")
-    private String secretKey;
+    private static final long MAX_IMAGE_BYTES = 10L  * 1024 * 1024;   // 10 MB
+    private static final long MAX_VIDEO_BYTES = 500L * 1024 * 1024;   // 500 MB
+    private static final long MAX_PDF_BYTES   = 20L  * 1024 * 1024;   // 20 MB
 
-    // ── Size limits ───────────────────────────────────────────────────────────
-    private static final long MAX_IMAGE_SIZE = 10L  * 1024 * 1024;   // 10 MB
-    private static final long MAX_VIDEO_SIZE = 500L * 1024 * 1024;   // 500 MB
-
-    // ── Allowed MIME types ────────────────────────────────────────────────────
-    private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of(
-        "image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"
+    private static final Set<String> IMAGE_TYPES = Set.of(
+        "image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/svg+xml"
     );
-    private static final Set<String> ALLOWED_VIDEO_TYPES = Set.of(
-        "video/mp4", "video/webm", "video/ogg", "video/quicktime", "video/x-msvideo"
+    private static final Set<String> VIDEO_TYPES = Set.of(
+        "video/mp4", "video/webm", "video/ogg", "video/quicktime", "video/x-msvideo", "video/avi"
+    );
+    private static final Set<String> DOC_TYPES = Set.of(
+        "application/pdf"
     );
 
-    private S3Client s3;
+    private Cloudinary cloudinary;
 
     @PostConstruct
     public void init() {
-        software.amazon.awssdk.services.s3.S3ClientBuilder builder = S3Client.builder()
-            .region(Region.of(region));
-
-        // If explicit credentials provided (dev/ECS env), use them.
-        // Otherwise fall back to IAM role / default credential chain (recommended for ECS).
-        if (accessKey != null && !accessKey.isBlank() && secretKey != null && !secretKey.isBlank()) {
-            builder.credentialsProvider(
-                StaticCredentialsProvider.create(
-                    AwsBasicCredentials.create(accessKey, secretKey)
-                )
-            );
-        }
-
-        s3 = builder.build();
-        log.info("S3 storage initialized — bucket: {}, region: {}", bucketName, region);
+        cloudinary = new Cloudinary(ObjectUtils.asMap(
+            "cloud_name", cloudName,
+            "api_key",    apiKey,
+            "api_secret", apiSecret,
+            "secure",     true
+        ));
+        log.info("Cloudinary initialized — cloud: {}", cloudName);
     }
 
-    // ── Public API ────────────────────────────────────────────────────────────
-
     /**
-     * Upload any file (image or video) to S3.
-     *
-     * @param file    the multipart upload
-     * @param folder  S3 folder prefix, e.g. "products", "hero", "receipts"
-     * @return        full public S3 URL
+     * Upload any file to Cloudinary.
+     * @param file   the multipart file
+     * @param folder folder name under daena/ (e.g. "products", "hero")
+     * @return secure Cloudinary URL
      */
     public String store(MultipartFile file, String folder) throws IOException {
-        if (file == null || file.isEmpty()) {
-            throw new IOException("File is empty");
+        if (file == null || file.isEmpty()) throw new IOException("File is empty");
+
+        String ct = normalise(file.getContentType());
+
+        if (!isImage(ct) && !isVideo(ct) && !isPdf(ct)) {
+            throw new IOException("Unsupported type: " + ct +
+                ". Allowed: images (jpg/png/webp/gif/svg), videos (mp4/webm/mov/avi), PDF");
         }
 
-        String contentType = file.getContentType();
-        boolean isVideo = isVideo(contentType);
-        boolean isImage = isImage(contentType);
+        if (isImage(ct) && file.getSize() > MAX_IMAGE_BYTES) throw new IOException("Image exceeds 10 MB");
+        if (isVideo(ct) && file.getSize() > MAX_VIDEO_BYTES) throw new IOException("Video exceeds 500 MB");
+        if (isPdf(ct)   && file.getSize() > MAX_PDF_BYTES)   throw new IOException("PDF exceeds 20 MB");
 
-        if (!isImage && !isVideo) {
-            throw new IOException("Unsupported file type: " + contentType +
-                ". Allowed: images (jpg/png/webp/gif) and videos (mp4/webm/mov)");
-        }
+        String resourceType = isVideo(ct) ? "video" : isPdf(ct) ? "raw" : "image";
 
-        long maxSize = isVideo ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE;
-        if (file.getSize() > maxSize) {
-            String limit = isVideo ? "500 MB" : "10 MB";
-            throw new IOException("File exceeds " + limit + " limit");
-        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = cloudinary.uploader().upload(
+            file.getBytes(),
+            ObjectUtils.asMap(
+                "folder",          "daena/" + folder,
+                "resource_type",   resourceType,
+                "unique_filename", true,
+                "overwrite",       false
+            )
+        );
 
-        String ext      = getExtension(file.getOriginalFilename(), contentType);
-        String key      = folder + "/" + UUID.randomUUID() + ext;
-        String mimeType = contentType != null ? contentType : "application/octet-stream";
-
-        PutObjectRequest request = PutObjectRequest.builder()
-            .bucket(bucketName)
-            .key(key)
-            .contentType(mimeType)
-            .contentLength(file.getSize())
-            // Public read so frontend can directly access the URL
-            .acl(software.amazon.awssdk.services.s3.model.ObjectCannedACL.PUBLIC_READ)
-            .build();
-
-        s3.putObject(request, RequestBody.fromBytes(file.getBytes()));
-
-        String url = toPublicUrl(key);
+        String url = (String) result.get("secure_url");
         log.info("Uploaded {} ({} bytes) → {}", file.getOriginalFilename(), file.getSize(), url);
         return url;
     }
 
     /**
-     * Delete a file from S3 by its full public URL.
-     *
-     * @param url  the URL previously returned by {@link #store}
+     * Delete a file from Cloudinary by its full URL.
      */
     public void delete(String url) {
         if (url == null || url.isBlank()) return;
         try {
-            // Extract S3 key from the full URL
-            String key = url.substring(url.indexOf(bucketName + ".s3") >= 0
-                ? url.indexOf("/", url.indexOf(".amazonaws.com/")) + 1
-                : url.lastIndexOf("/") + 1);
-
-            s3.deleteObject(DeleteObjectRequest.builder()
-                .bucket(bucketName)
-                .key(key)
-                .build());
-
-            log.info("Deleted S3 object: {}", key);
+            String resourceType = url.contains("/video/") ? "video"
+                                : url.contains("/raw/")   ? "raw"
+                                : "image";
+            String publicId = extractPublicId(url);
+            cloudinary.uploader().destroy(publicId,
+                ObjectUtils.asMap("resource_type", resourceType));
+            log.info("Deleted Cloudinary asset: {}", publicId);
         } catch (Exception e) {
-            log.warn("Failed to delete S3 object from URL {}: {}", url, e.getMessage());
+            log.warn("Failed to delete {}: {}", url, e.getMessage());
         }
     }
 
-    // ── Convenience wrappers ──────────────────────────────────────────────────
+    // ── Convenience wrappers ───────────────────────────────────────────────
 
-    /** Upload a product image. Returns public S3 URL. */
-    public String storeProductImage(MultipartFile file) throws IOException {
-        return store(file, "products");
-    }
+    public String storeProductImage(MultipartFile file) throws IOException { return store(file, "products"); }
+    public String storeHeroVideo(MultipartFile file)    throws IOException { return store(file, "hero"); }
+    public String storeReceipt(MultipartFile file)      throws IOException { return store(file, "receipts"); }
+    public String storeLookbook(MultipartFile file)     throws IOException { return store(file, "lookbook"); }
+    public String storePdf(MultipartFile file)          throws IOException { return store(file, "docs"); }
 
-    /** Upload the hero background video. Returns public S3 URL. */
-    public String storeHeroVideo(MultipartFile file) throws IOException {
-        return store(file, "hero");
-    }
+    // ── Type checks ────────────────────────────────────────────────────────
 
-    /** Upload a payment receipt image. Returns public S3 URL. */
-    public String storeReceipt(MultipartFile file) throws IOException {
-        return store(file, "receipts");
-    }
+    public boolean isImage(String ct) { return ct != null && IMAGE_TYPES.contains(ct); }
+    public boolean isVideo(String ct) { return ct != null && VIDEO_TYPES.contains(ct); }
+    public boolean isPdf(String ct)   { return ct != null && DOC_TYPES.contains(ct); }
 
-    /** Upload a bespoke/lookbook image. Returns public S3 URL. */
-    public String storeLookbook(MultipartFile file) throws IOException {
-        return store(file, "lookbook");
-    }
+    // ── Helpers ────────────────────────────────────────────────────────────
 
-    // ── Validation helpers ────────────────────────────────────────────────────
+    private String normalise(String ct) { return ct == null ? "" : ct.toLowerCase().trim(); }
 
-    public boolean isImage(String contentType) {
-        return contentType != null && ALLOWED_IMAGE_TYPES.contains(contentType.toLowerCase());
-    }
-
-    public boolean isVideo(String contentType) {
-        return contentType != null && ALLOWED_VIDEO_TYPES.contains(contentType.toLowerCase());
-    }
-
-    // ── Private helpers ───────────────────────────────────────────────────────
-
-    private String getExtension(String filename, String contentType) {
-        // Try filename first
-        if (filename != null && filename.contains(".")) {
-            return filename.substring(filename.lastIndexOf(".")).toLowerCase();
+    private String extractPublicId(String url) {
+        int q = url.indexOf('?');
+        if (q >= 0) url = url.substring(0, q);
+        int idx = url.indexOf("/upload/");
+        if (idx < 0) return url;
+        String after = url.substring(idx + "/upload/".length());
+        // strip version e.g. v1234567890/
+        if (after.startsWith("v") && after.contains("/")) {
+            int slash = after.indexOf('/');
+            if (after.substring(1, slash).matches("\\d+")) after = after.substring(slash + 1);
         }
-        // Fall back to content type
-        if (contentType != null) {
-            return switch (contentType.toLowerCase()) {
-                case "image/jpeg"      -> ".jpg";
-                case "image/png"       -> ".png";
-                case "image/webp"      -> ".webp";
-                case "image/gif"       -> ".gif";
-                case "image/svg+xml"   -> ".svg";
-                case "video/mp4"       -> ".mp4";
-                case "video/webm"      -> ".webm";
-                case "video/ogg"       -> ".ogv";
-                case "video/quicktime" -> ".mov";
-                case "video/x-msvideo" -> ".avi";
-                default                -> ".bin";
-            };
-        }
-        return ".jpg";
-    }
-
-    private String toPublicUrl(String key) {
-        return "https://" + bucketName + ".s3." + region + ".amazonaws.com/" + key;
+        int dot = after.lastIndexOf('.');
+        return dot >= 0 ? after.substring(0, dot) : after;
     }
 }

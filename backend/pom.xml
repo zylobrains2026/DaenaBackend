@@ -119,11 +119,11 @@
 			<version>24.21.0</version>
 		</dependency>
 
-		<!-- AWS S3 — file and video storage -->
+		<!-- Cloudinary — image, video, PDF storage -->
 		<dependency>
-			<groupId>software.amazon.awssdk</groupId>
-			<artifactId>s3</artifactId>
-			<version>2.26.12</version>
+			<groupId>com.cloudinary</groupId>
+			<artifactId>cloudinary-http45</artifactId>
+			<version>1.39.0</version>
 		</dependency>
 
 		<!-- Lombok -->
