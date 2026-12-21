@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.*;
@@ -58,6 +59,7 @@ public class AnalyticsController {
 
     // ── 1. OVERVIEW ────────────────────────────────────────────────────────
 
+    @Transactional(readOnly = true)
     @GetMapping("/overview")
     public ResponseEntity<Map<String, Object>> overview(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -201,6 +203,7 @@ public class AnalyticsController {
 
     // ── 2. PRODUCTS ────────────────────────────────────────────────────────
 
+    @Transactional(readOnly = true)
     @GetMapping("/products")
     public ResponseEntity<Map<String, Object>> products(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -295,6 +298,7 @@ public class AnalyticsController {
 
     // ── 3. CUSTOMERS ───────────────────────────────────────────────────────
 
+    @Transactional(readOnly = true)
     @GetMapping("/customers")
     public ResponseEntity<Map<String, Object>> customers(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -376,6 +380,7 @@ public class AnalyticsController {
 
     // ── 4. INVENTORY ───────────────────────────────────────────────────────
 
+    @Transactional(readOnly = true)
     @GetMapping("/inventory")
     public ResponseEntity<Map<String, Object>> inventory() {
 
