@@ -3,8 +3,10 @@ package com.daena.backend.productCategory.serviceImpl;
 import com.daena.backend.exception.ResourceNotFoundException;
 import com.daena.backend.productCategory.DTO.ProductCreateDTO;
 import com.daena.backend.productCategory.DTO.ProductDTO;
+import com.daena.backend.productCategory.model.Category;
 import com.daena.backend.productCategory.model.Product;
 import com.daena.backend.productCategory.model.Subcategory;
+import com.daena.backend.productCategory.repository.CategoryRepository;
 import com.daena.backend.productCategory.repository.ProductRepository;
 import com.daena.backend.productCategory.repository.SubcategoryRepository;
 import com.daena.backend.productCategory.service.ProductService;
@@ -14,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -22,19 +25,40 @@ import java.util.stream.Collectors;
 public class ProductServiceImpl implements ProductService {
 
     @Autowired
-    public ProductServiceImpl(ProductRepository productRepository, SubcategoryRepository subcategoryRepository) {
+    public ProductServiceImpl(ProductRepository productRepository, SubcategoryRepository subcategoryRepository, CategoryRepository categoryRepository) {
         this.productRepository = productRepository;
         this.subcategoryRepository = subcategoryRepository;
+        this.categoryRepository = categoryRepository;
     }
 
     private ProductRepository productRepository;
     private SubcategoryRepository subcategoryRepository;
+    private CategoryRepository categoryRepository;
+
+    /**
+     * Resolves a subcategoryId that could be:
+     *  - null → returns null (product has no category)
+     *  - a valid Subcategory ID → returns that Subcategory
+     *  - a valid Category ID → returns the first subcategory of that category,
+     *    or null if the category has no subcategories yet
+     */
+    private Subcategory resolveSubcategory(UUID id) {
+        if (id == null) return null;
+        // Try subcategory first
+        Optional<Subcategory> sub = subcategoryRepository.findById(id);
+        if (sub.isPresent()) return sub.get();
+        // Try as category ID → pick first subcategory
+        Optional<Category> cat = categoryRepository.findById(id);
+        if (cat.isPresent()) {
+            return cat.get().getSubcategories().stream().findFirst().orElse(null);
+        }
+        return null;
+    }
 
     @Override
     public ProductDTO createProduct(ProductCreateDTO dto) {
-        // Validate subcategory exists
-        Subcategory subcategory = subcategoryRepository.findById(dto.getSubcategoryId())
-                .orElseThrow(() -> new ResourceNotFoundException("Subcategory not found with id: " + dto.getSubcategoryId()));
+        // Resolve subcategory — accepts null, subcategory ID, or category ID
+        Subcategory subcategory = resolveSubcategory(dto.getSubcategoryId());
 
         // Validate unique slug
         if (productRepository.existsBySlug(dto.getSlug())) {
@@ -76,11 +100,11 @@ public class ProductServiceImpl implements ProductService {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
 
-        // Validate subcategory exists if changed
-        if (!product.getSubcategory().getId().equals(dto.getSubcategoryId())) {
-            Subcategory subcategory = subcategoryRepository.findById(dto.getSubcategoryId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Subcategory not found with id: " + dto.getSubcategoryId()));
-            product.setSubcategory(subcategory);
+        // Update subcategory — accepts null, subcategory ID, or category ID
+        UUID incomingId = dto.getSubcategoryId();
+        UUID currentId = product.getSubcategory() != null ? product.getSubcategory().getId() : null;
+        if (incomingId == null || !incomingId.equals(currentId)) {
+            product.setSubcategory(resolveSubcategory(incomingId));
         }
 
         // Validate unique slug if changed
@@ -196,9 +220,10 @@ public class ProductServiceImpl implements ProductService {
         dto.setName(product.getName());
         dto.setSlug(product.getSlug());
         dto.setDescription(product.getDescription());
-        dto.setSubcategoryId(product.getSubcategory().getId());
-        dto.setSubcategoryName(product.getSubcategory().getName());
-        dto.setCategoryName(product.getSubcategory().getCategory().getName());
+        dto.setSubcategoryId(product.getSubcategory() != null ? product.getSubcategory().getId() : null);
+        dto.setSubcategoryName(product.getSubcategory() != null ? product.getSubcategory().getName() : null);
+        dto.setCategoryName(product.getSubcategory() != null && product.getSubcategory().getCategory() != null
+                ? product.getSubcategory().getCategory().getName() : null);
         dto.setBasePrice(product.getBasePrice());
         dto.setMaterial(product.getMaterial());
         dto.setCareInstructions(product.getCareInstructions());

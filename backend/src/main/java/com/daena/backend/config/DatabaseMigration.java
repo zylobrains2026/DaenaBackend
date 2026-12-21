@@ -23,6 +23,7 @@ public class DatabaseMigration implements CommandLineRunner {
         migrateBespokeInquiriesTable();
         migrateBespokeOrdersTable();
         migrateUsersPhoneNumber();
+        migrateSubcategoryOptional();
     }
 
     // ── Migration 1: has_sizes column ─────────────────────────────────────────
@@ -222,6 +223,27 @@ public class DatabaseMigration implements CommandLineRunner {
             }
         } catch (Exception e) {
             System.err.println("❌ users phone_number migration error: " + e.getMessage());
+        }
+    }
+
+    // ── Migration 6: make subcategory_id nullable ─────────────────────────────
+
+    private void migrateSubcategoryOptional() {
+        try {
+            // Check if the NOT NULL constraint still exists
+            var result = jdbcTemplate.queryForList(
+                "SELECT column_name FROM information_schema.columns " +
+                "WHERE table_name = 'products' AND column_name = 'subcategory_id' AND is_nullable = 'NO'",
+                String.class);
+            if (!result.isEmpty()) {
+                System.out.println("⚠️  products.subcategory_id is NOT NULL. Dropping constraint...");
+                jdbcTemplate.execute("ALTER TABLE products ALTER COLUMN subcategory_id DROP NOT NULL");
+                System.out.println("✅ products.subcategory_id is now nullable");
+            } else {
+                System.out.println("✅ products.subcategory_id already nullable");
+            }
+        } catch (Exception e) {
+            System.err.println("❌ subcategory_id nullable migration error: " + e.getMessage());
         }
     }
 }

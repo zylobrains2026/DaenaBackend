@@ -20,7 +20,7 @@ public class ProductCreateDTO {
     @Size(min = 50, message = "Description should be at least 50 characters")
     private String description;
     
-    @NotNull(message = "Subcategory ID is required")
+    // subcategoryId is optional — can be null, a category ID, or a subcategory ID
     private UUID subcategoryId;
     
     @NotNull(message = "Base price is required")
