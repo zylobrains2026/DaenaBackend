@@ -20,8 +20,9 @@ public class ProductCreateDTO {
     @Size(min = 50, message = "Description should be at least 50 characters")
     private String description;
     
-    @NotNull(message = "Subcategory ID is required")
     private UUID subcategoryId;
+
+    private UUID categoryId;
     
     @NotNull(message = "Base price is required")
     @DecimalMin(value = "0.0", inclusive = true, message = "Base price must be >= 0")
@@ -95,6 +96,14 @@ public class ProductCreateDTO {
 
     public void setSubcategoryId(UUID subcategoryId) {
         this.subcategoryId = subcategoryId;
+    }
+
+    public UUID getCategoryId() {
+        return categoryId;
+    }
+
+    public void setCategoryId(UUID categoryId) {
+        this.categoryId = categoryId;
     }
 
     public BigDecimal getBasePrice() {

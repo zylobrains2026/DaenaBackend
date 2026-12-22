@@ -21,6 +21,8 @@ public interface ProductService {
     
     Page<ProductDTO> getProductsBySubcategory(UUID subcategoryId, Pageable pageable);
     
+    Page<ProductDTO> getProductsByCategory(UUID categoryId, Pageable pageable);
+    
     Page<ProductDTO> getFeaturedProducts(Pageable pageable);
     
     Page<ProductDTO> getBestSellerProducts(Pageable pageable);

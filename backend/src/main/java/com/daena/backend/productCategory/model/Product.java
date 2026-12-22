@@ -7,13 +7,16 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
 @Table(name = "products", indexes = {
     @Index(name = "idx_products_slug", columnList = "slug"),
     @Index(name = "idx_products_subcategory", columnList = "subcategory_id"),
+    @Index(name = "idx_products_category", columnList = "category_id"),
     @Index(name = "idx_products_active", columnList = "is_active"),
     @Index(name = "idx_products_featured", columnList = "is_featured"),
     @Index(name = "idx_products_material", columnList = "material"),
@@ -38,8 +41,12 @@ public class Product {
     private String description;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "subcategory_id", nullable = false)
+    @JoinColumn(name = "subcategory_id")
     private Subcategory subcategory;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private Category category;
 
     // Pricing
     @Column(name = "base_price", nullable = false, precision = 10, scale = 2)
@@ -113,10 +120,10 @@ public class Product {
 
     // Relationships
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<ProductVariant> variants = new ArrayList<>();
+    private Set<ProductVariant> variants = new LinkedHashSet<>();
 
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<ProductImage> images = new ArrayList<>();
+    private Set<ProductImage> images = new LinkedHashSet<>();
 
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProductCollection> productCollections = new ArrayList<>();
@@ -174,6 +181,14 @@ public class Product {
 
     public void setSubcategory(Subcategory subcategory) {
         this.subcategory = subcategory;
+    }
+
+    public Category getCategory() {
+        return category;
+    }
+
+    public void setCategory(Category category) {
+        this.category = category;
     }
 
     public BigDecimal getBasePrice() {
@@ -331,19 +346,19 @@ public class Product {
         this.updatedAt = updatedAt;
     }
 
-    public List<ProductVariant> getVariants() {
+    public Set<ProductVariant> getVariants() {
         return variants;
     }
 
-    public void setVariants(List<ProductVariant> variants) {
+    public void setVariants(Set<ProductVariant> variants) {
         this.variants = variants;
     }
 
-    public List<ProductImage> getImages() {
+    public Set<ProductImage> getImages() {
         return images;
     }
 
-    public void setImages(List<ProductImage> images) {
+    public void setImages(Set<ProductImage> images) {
         this.images = images;
     }
 

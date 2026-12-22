@@ -3,8 +3,10 @@ package com.daena.backend.productCategory.serviceImpl;
 import com.daena.backend.exception.ResourceNotFoundException;
 import com.daena.backend.productCategory.DTO.ProductCreateDTO;
 import com.daena.backend.productCategory.DTO.ProductDTO;
+import com.daena.backend.productCategory.model.Category;
 import com.daena.backend.productCategory.model.Product;
 import com.daena.backend.productCategory.model.Subcategory;
+import com.daena.backend.productCategory.repository.CategoryRepository;
 import com.daena.backend.productCategory.repository.ProductRepository;
 import com.daena.backend.productCategory.repository.SubcategoryRepository;
 import com.daena.backend.productCategory.service.ProductService;
@@ -22,19 +24,34 @@ import java.util.stream.Collectors;
 public class ProductServiceImpl implements ProductService {
 
     @Autowired
-    public ProductServiceImpl(ProductRepository productRepository, SubcategoryRepository subcategoryRepository) {
+    public ProductServiceImpl(ProductRepository productRepository,
+                              SubcategoryRepository subcategoryRepository,
+                              CategoryRepository categoryRepository) {
         this.productRepository = productRepository;
         this.subcategoryRepository = subcategoryRepository;
+        this.categoryRepository = categoryRepository;
     }
 
     private ProductRepository productRepository;
     private SubcategoryRepository subcategoryRepository;
+    private CategoryRepository categoryRepository;
 
     @Override
     public ProductDTO createProduct(ProductCreateDTO dto) {
-        // Validate subcategory exists
-        Subcategory subcategory = subcategoryRepository.findById(dto.getSubcategoryId())
-                .orElseThrow(() -> new ResourceNotFoundException("Subcategory not found with id: " + dto.getSubcategoryId()));
+        // Resolve taxonomy: subcategory, else category, else none
+        Subcategory subcategory = null;
+        Category category = null;
+
+        if (dto.getSubcategoryId() != null) {
+            subcategory = subcategoryRepository.findById(dto.getSubcategoryId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Subcategory not found with id: " + dto.getSubcategoryId()));
+            category = subcategory.getCategory();
+        } else if (dto.getCategoryId() != null) {
+            category = categoryRepository.findById(dto.getCategoryId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + dto.getCategoryId()));
+        } else {
+            throw new IllegalArgumentException("Either subcategoryId or categoryId must be provided");
+        }
 
         // Validate unique slug
         if (productRepository.existsBySlug(dto.getSlug())) {
@@ -46,6 +63,7 @@ public class ProductServiceImpl implements ProductService {
         product.setSlug(dto.getSlug());
         product.setDescription(dto.getDescription());
         product.setSubcategory(subcategory);
+        product.setCategory(category);
         product.setBasePrice(dto.getBasePrice());
         product.setMaterial(dto.getMaterial());
         product.setCareInstructions(dto.getCareInstructions());
@@ -76,12 +94,19 @@ public class ProductServiceImpl implements ProductService {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
 
-        // Validate subcategory exists if changed
-        if (!product.getSubcategory().getId().equals(dto.getSubcategoryId())) {
-            Subcategory subcategory = subcategoryRepository.findById(dto.getSubcategoryId())
+        // Resolve taxonomy (subcategory or category), null-safe for legacy rows
+        Subcategory newSub = null;
+        Category newCat = null;
+        if (dto.getSubcategoryId() != null) {
+            newSub = subcategoryRepository.findById(dto.getSubcategoryId())
                     .orElseThrow(() -> new ResourceNotFoundException("Subcategory not found with id: " + dto.getSubcategoryId()));
-            product.setSubcategory(subcategory);
+            newCat = newSub.getCategory();
+        } else if (dto.getCategoryId() != null) {
+            newCat = categoryRepository.findById(dto.getCategoryId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + dto.getCategoryId()));
         }
+        product.setSubcategory(newSub);
+        product.setCategory(newCat);
 
         // Validate unique slug if changed
         if (!product.getSlug().equals(dto.getSlug()) && productRepository.existsBySlug(dto.getSlug())) {
@@ -148,6 +173,13 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
+    public Page<ProductDTO> getProductsByCategory(UUID categoryId, Pageable pageable) {
+        return productRepository.findByCategoryIdAndIsActiveTrue(categoryId, pageable)
+                .map(this::mapToDTO);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Page<ProductDTO> getFeaturedProducts(Pageable pageable) {
         return productRepository.findByIsFeaturedTrueAndIsActiveTrue(pageable)
                 .map(this::mapToDTO);
@@ -196,9 +228,13 @@ public class ProductServiceImpl implements ProductService {
         dto.setName(product.getName());
         dto.setSlug(product.getSlug());
         dto.setDescription(product.getDescription());
-        dto.setSubcategoryId(product.getSubcategory().getId());
-        dto.setSubcategoryName(product.getSubcategory().getName());
-        dto.setCategoryName(product.getSubcategory().getCategory().getName());
+        Subcategory sub = product.getSubcategory();
+        Category cat = product.getCategory() != null ? product.getCategory()
+                : (sub != null ? sub.getCategory() : null);
+        dto.setSubcategoryId(sub != null ? sub.getId() : null);
+        dto.setSubcategoryName(sub != null ? sub.getName() : null);
+        dto.setCategoryId(cat != null ? cat.getId() : null);
+        dto.setCategoryName(cat != null ? cat.getName() : null);
         dto.setBasePrice(product.getBasePrice());
         dto.setMaterial(product.getMaterial());
         dto.setCareInstructions(product.getCareInstructions());

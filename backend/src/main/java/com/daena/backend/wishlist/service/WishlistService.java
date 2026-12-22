@@ -34,6 +34,7 @@ public class WishlistService {
         this.variantRepository = variantRepository;
     }
 
+    @Transactional(readOnly = true)
     public WishlistResponse getUserWishlist(UUID userId) {
         List<WishlistItem> items = wishlistRepository.findByUserIdOrderByCreatedAtDesc(userId);
         List<WishlistItemDTO> dtos = items.stream()
@@ -126,7 +127,7 @@ public class WishlistService {
                 ProductImage firstImage = product.getImages().stream()
                     .filter(img -> img.getDisplayOrder() != null)
                     .min((a, b) -> Integer.compare(a.getDisplayOrder(), b.getDisplayOrder()))
-                    .orElse(product.getImages().get(0));
+                    .orElse(product.getImages().iterator().next());
                 dto.setImage(firstImage.getUrl());
             }
 

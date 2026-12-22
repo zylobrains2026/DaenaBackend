@@ -23,6 +23,8 @@ public class DatabaseMigration implements CommandLineRunner {
         migrateBespokeInquiriesTable();
         migrateBespokeOrdersTable();
         migrateUsersPhoneNumber();
+        migrateProductTaxonomyOptional();
+        migrateImageUrls();
     }
 
     // ── Migration 1: has_sizes column ─────────────────────────────────────────
@@ -222,6 +224,48 @@ public class DatabaseMigration implements CommandLineRunner {
             }
         } catch (Exception e) {
             System.err.println("❌ users phone_number migration error: " + e.getMessage());
+        }
+    }
+
+    // ── Migration 6: products may live under subcategory, category, or none ────
+
+    private void migrateProductTaxonomyOptional() {
+        try {
+            // 6a) subcategory_id becomes nullable
+            jdbcTemplate.execute(
+                "ALTER TABLE products ALTER COLUMN subcategory_id DROP NOT NULL");
+            System.out.println("✅ products.subcategory_id is now nullable");
+
+            // 6b) optional direct category link
+            jdbcTemplate.execute(
+                "ALTER TABLE products ADD COLUMN IF NOT EXISTS category_id UUID");
+            System.out.println("✅ products.category_id column present");
+
+            // 6c) backfill category_id from the subcategory's parent
+            int backfilled = jdbcTemplate.update(
+                "UPDATE products p SET category_id = s.category_id " +
+                "FROM subcategories s WHERE p.subcategory_id = s.id AND p.category_id IS NULL");
+            System.out.println("✅ Backfilled category_id for " + backfilled + " product(s)");
+
+            // 6d) index for category-based storefront listing
+            jdbcTemplate.execute(
+                "CREATE INDEX IF NOT EXISTS idx_products_category ON products (category_id)");
+            System.out.println("✅ idx_products_category index present");
+        } catch (Exception e) {
+            System.err.println("❌ product taxonomy migration error: " + e.getMessage());
+        }
+    }
+
+    // ── Migration 7: strip accidental localhost prefixes from image URLs ─────
+
+    private void migrateImageUrls() {
+        try {
+            int fixed = jdbcTemplate.update(
+                "UPDATE product_images SET url = REGEXP_REPLACE(url, '^http://localhost:[0-9]+', '') " +
+                "WHERE url ~ '^http://localhost:[0-9]+'");
+            System.out.println("✅ Cleaned " + fixed + " product image URL(s)");
+        } catch (Exception e) {
+            System.err.println("❌ image URL cleanup error: " + e.getMessage());
         }
     }
 }

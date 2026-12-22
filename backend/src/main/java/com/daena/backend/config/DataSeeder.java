@@ -50,6 +50,7 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         seedAdminUser();
+        seedDevAdmin();
         seedSizeGuideTemplates();
     }
 
@@ -64,8 +65,15 @@ public class DataSeeder implements CommandLineRunner {
             return;
         }
         try {
-            if (userRepository.existsByEmail(adminEmail)) {
-                System.out.println("✅ Admin already exists: " + adminEmail);
+            var existingOpt = userRepository.findByEmail(adminEmail);
+            if (existingOpt.isPresent()) {
+                // Always sync password so local dev credentials stay current
+                User admin = existingOpt.get();
+                admin.setPassword(passwordEncoder.encode(adminPassword));
+                admin.setRoles(Set.of(User.Role.ADMIN, User.Role.SUPER_ADMIN, User.Role.SELLER));
+                admin.setEnabled(true);
+                userRepository.save(admin);
+                System.out.println("✅ Admin password synced: " + adminEmail);
                 return;
             }
 
@@ -83,6 +91,35 @@ public class DataSeeder implements CommandLineRunner {
             System.out.println("   Roles: ADMIN, SUPER_ADMIN, SELLER");
         } catch (Exception e) {
             System.err.println("⚠️  Admin seeder error (non-fatal): " + e.getMessage());
+        }
+    }
+
+    // ── Dev admin (quick local login) ─────────────────────────────────────────
+
+    private void seedDevAdmin() {
+        try {
+            var existing = userRepository.findByEmail("admin@ecommerce.com");
+            if (existing.isPresent()) {
+                User u = existing.get();
+                u.setPassword(passwordEncoder.encode("admin123"));
+                u.setRoles(Set.of(User.Role.ADMIN, User.Role.SUPER_ADMIN, User.Role.SELLER));
+                u.setEnabled(true);
+                userRepository.save(u);
+                System.out.println("✅ Dev admin password synced: admin@ecommerce.com");
+            } else {
+                User u = new User();
+                u.setEmail("admin@ecommerce.com");
+                u.setPassword(passwordEncoder.encode("admin123"));
+                u.setFirstName("Admin");
+                u.setLastName("Dev");
+                u.setPhoneNumber("");
+                u.setRoles(Set.of(User.Role.ADMIN, User.Role.SUPER_ADMIN, User.Role.SELLER));
+                u.setEnabled(true);
+                userRepository.save(u);
+                System.out.println("✅ Dev admin seeded: admin@ecommerce.com / admin123");
+            }
+        } catch (Exception e) {
+            System.err.println("⚠️  Dev admin seeder error (non-fatal): " + e.getMessage());
         }
     }
 

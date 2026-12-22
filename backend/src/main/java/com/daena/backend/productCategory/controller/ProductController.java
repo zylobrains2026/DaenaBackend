@@ -5,6 +5,7 @@ import com.daena.backend.productCategory.repository.SubcategoryRepository;
 import com.daena.backend.productCategory.DTO.ProductCreateDTO;
 import com.daena.backend.productCategory.DTO.ProductDTO;
 import com.daena.backend.productCategory.service.ProductService;
+import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -90,6 +91,17 @@ public class ProductController {
         return ResponseEntity.ok(products);
     }
 
+    @GetMapping("/category/{categoryId}")
+    public ResponseEntity<Page<ProductDTO>> getProductsByCategory(
+            @PathVariable UUID categoryId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        
+        Pageable pageable = PageRequest.of(page, size);
+        Page<ProductDTO> products = productService.getProductsByCategory(categoryId, pageable);
+        return ResponseEntity.ok(products);
+    }
+
     @GetMapping("/featured")
     public ResponseEntity<Page<ProductDTO>> getFeaturedProducts(
             @RequestParam(defaultValue = "0") int page,
@@ -134,6 +146,7 @@ public class ProductController {
     }
 
     @GetMapping("/renaissance")
+    @Transactional
     public ResponseEntity<?> getRenaissanceProducts(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {

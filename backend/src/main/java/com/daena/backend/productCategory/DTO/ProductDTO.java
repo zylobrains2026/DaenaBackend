@@ -13,6 +13,7 @@ public class ProductDTO {
     private String description;
     private UUID subcategoryId;
     private String subcategoryName;
+    private UUID categoryId;
     private String categoryName;
     private BigDecimal basePrice;
     private String material;
@@ -87,6 +88,14 @@ public class ProductDTO {
 
     public void setSubcategoryName(String subcategoryName) {
         this.subcategoryName = subcategoryName;
+    }
+
+    public UUID getCategoryId() {
+        return categoryId;
+    }
+
+    public void setCategoryId(UUID categoryId) {
+        this.categoryId = categoryId;
     }
 
     public String getCategoryName() {

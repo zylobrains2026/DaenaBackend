@@ -125,7 +125,7 @@ public class TierServiceImpl implements TierService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public TierStatsDTO getTierStats(UUID userId) {
         CustomerProfile profile = getOrCreateProfile(userId);
         MembershipTier nextTier = TierCalculationUtil.getNextTier(profile.getTier());
@@ -147,7 +147,7 @@ public class TierServiceImpl implements TierService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public TierProgressDTO getTierProgress(UUID userId) {
         CustomerProfile profile = getOrCreateProfile(userId);
         MembershipTier currentTier = profile.getTier();
@@ -186,7 +186,7 @@ public class TierServiceImpl implements TierService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public TierBenefitsDTO getTierBenefits(UUID userId) {
         CustomerProfile profile = getOrCreateProfile(userId);
         return buildTierBenefits(profile.getTier());
